@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: ["4.5.1", "4.8"]
+        suite: [unit, editor]
+    name: ${{ matrix.suite }} (Godot ${{ matrix.godot }})
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot
+        run: |
+          name="Godot_v${{ matrix.godot }}-stable_linux.x86_64"
+          curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${{ matrix.godot }}-stable/$name.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP"
+          rm godot.zip
+          echo "GODOT=$RUNNER_TEMP/$name" >> "$GITHUB_ENV"
+      - name: Run ${{ matrix.suite }} tests
+        run: tests/run.sh ${{ matrix.suite }}

@@ -106,4 +106,5 @@ static func run_directory(directory: String, p_host: Node) -> int:
 				print("ok   %s::%s" % [file, method.name])
 		assertions += suite.checks
 	print("\n%d tests, %d failed, %d assertions" % [total, failed, assertions])
-	return failed if total > 0 else 1
+	# With a filter, some files legitimately have nothing to run.
+	return failed if total > 0 or filter != "" else 1

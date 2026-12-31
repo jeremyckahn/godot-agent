@@ -31,13 +31,21 @@ run_editor_file() {
 
 run_editor() {
 	local root file name
-	root="$(mktemp -d)"
+	local files=()
 	for file in tests/editor/test_*.gd; do
+		# Do not start editors for files that the filter excludes.
+		if grep -o '^func test_[a-z0-9_]*' "$file" | sed "s|^func |$(basename "$file")::|" | grep -qF -- "${TEST_FILTER:-}"; then
+			files+=("$file")
+		fi
+	done
+	if [ ${#files[@]} -eq 0 ]; then echo "No editor tests match '$TEST_FILTER'."; return; fi
+	root="$(mktemp -d)"
+	for file in "${files[@]}"; do
 		while [ "$(jobs -rp | wc -l)" -ge "${JOBS:-$(nproc)}" ]; do wait -n; done
 		run_editor_file "$file" "$root/$(basename "$file" .gd)-$$" &
 	done
 	wait
-	for file in tests/editor/test_*.gd; do
+	for file in "${files[@]}"; do
 		name="$(basename "$file" .gd)"
 		echo "== $name"
 		if grep -q '^AGENT_TESTS_EXIT=0' "$root/$name-$$/log.txt"; then
