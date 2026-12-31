@@ -82,6 +82,7 @@ var turn_cleanup := func() -> void: pass
 var _queue: Array[Dictionary] = []
 var _last_signature := ""
 var _repeats := 0
+var _failures := {}  # signature of a failed call -> how often it failed in this run
 ## Tokens of the request behind the latest response, and how many messages it covered.
 var _measured := {"tokens": 0, "messages": 0}
 var _pending_note := ""
@@ -218,6 +219,7 @@ func active_messages() -> Array:
 func _run() -> String:
 	_last_signature = ""
 	_repeats = 0
+	_failures.clear()
 	var recovered_overflow := false
 	var length_stops := 0
 	var step := 0
@@ -327,6 +329,11 @@ func _handle_call(call: Dictionary, truncated: bool) -> void:
 	_last_signature = signature
 	if _repeats >= REPEAT_LIMIT:
 		result.content += "\n\nNote: you have made this identical call %d times in a row with the same result. Try a different approach." % _repeats
+	elif result.get("is_error", false):
+		# Models also go in circles between two or three calls that all fail.
+		_failures[signature] = int(_failures.get(signature, 0)) + 1
+		if _failures[signature] > 1:
+			result.content += "\n\nNote: this exact call already failed with this error before. Change it according to the message."
 	var message := {"role": "tool", "tool_call_id": call.id, "name": call.name, "content": _limit(result.content)}
 	if result.get("is_error", false):
 		message["is_error"] = true

@@ -3,6 +3,7 @@ extends RefCounted
 ## Converts between JSON values written by a model and typed Godot properties.
 
 const JsonUtil := preload("../core/json_util.gd")
+const Renames := preload("class_renames.gd")
 
 const BUILTIN_SIZES := {
 	TYPE_VECTOR2: 2, TYPE_VECTOR2I: 2, TYPE_VECTOR3: 3, TYPE_VECTOR3I: 3, TYPE_VECTOR4: 4, TYPE_VECTOR4I: 4,
@@ -492,7 +493,7 @@ static func make_resource(json: Variant, scene_root: Node = null) -> Dictionary:
 		return _err("expected \"res://path\" or {\"type\": \"ClassName\", ...}.")
 	if json.has("path") and not json.has("type"):
 		return make_resource(json.path)
-	var type := str(json.get("type", ""))
+	var type := Renames.current(str(json.get("type", "")))
 	var resource: Resource = null
 	if ClassDB.class_exists(type):
 		if not ClassDB.is_parent_class(type, "Resource") or not ClassDB.can_instantiate(type):

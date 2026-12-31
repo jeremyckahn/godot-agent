@@ -155,6 +155,15 @@ func test_messages_queued_while_running() -> void:
 	eq(server.requests[1].json.messages[-1].content, "also this")
 
 
+func test_going_in_circles_gets_a_hint() -> void:
+	for path in ["a", "b", "a"]:
+		server.responses.append(MockServer.openai("", [["missing_tool", {"path": path}]]))
+	server.responses.append(MockServer.openai("ok"))
+	await agent.send("x")
+	lacks(agent.session.messages[4].content, "already failed")
+	contains(agent.session.messages[6].content, "already failed")
+
+
 func test_repeated_calls_get_a_hint() -> void:
 	for i in 3:
 		server.responses.append(MockServer.openai("", [["look", {"path": "same"}]]))

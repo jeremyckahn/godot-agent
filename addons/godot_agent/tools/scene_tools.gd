@@ -2,7 +2,10 @@
 extends "toolset.gd"
 ## Building scenes in the editor. Every change goes through the editor's undo history.
 
+const Renames := preload("class_renames.gd")
 const SCENE_ARG := {"type": "string", "description": "Scene file; default is the open scene"}
+
+var _renamed := {}  # outdated class names in the current call -> their new names
 
 
 func register(r: Registry) -> void:
@@ -59,48 +62,60 @@ func register(r: Registry) -> void:
 # --- Creating nodes ---
 
 ## Instantiates a node tree from a description. Returns {node, error}.
+## Collects the errors of the whole tree, because every retry is slow with a local model.
 func _build(spec: Dictionary, scene_root: Node) -> Dictionary:
+	var errors := PackedStringArray()
+	var node := _build_node(spec, scene_root, errors)
+	if errors.is_empty():
+		return {"node": node, "error": ""}
+	if node:
+		node.free()
+	return {"node": null, "error": errors[0] if errors.size() == 1 else "Nothing was created. Fix all of these:\n- " + "\n- ".join(errors)}
+
+
+func _build_node(spec: Dictionary, scene_root: Node, errors: PackedStringArray) -> Node:
 	var allowed := ["type", "name", "properties", "script", "groups", "children", "scene", "parent", "index"]
 	for key in spec:
 		if not key in allowed:
-			return {"node": null, "error": "Unknown key '%s' in a node description. Valid keys: type, name, properties, script, groups, children." % key}
+			_add_error(errors, "Unknown key '%s' in a node description. Valid keys: type, name, properties, script, groups, children." % key)
 	var made := _instantiate(str(spec.get("type", "")))
-	if made.error != "":
-		return made
 	var node: Node = made.node
-	if str(spec.get("name", "")) != "":
-		node.name = str(spec.name).validate_node_name()
-	elif node.name == &"":
-		node.name = str(spec.type).get_file().get_basename()
-	var error := ""
-	if str(spec.get("script", "")) != "":
-		error = _assign_script(node, str(spec.script))
+	if node == null:
+		_add_error(errors, made.error)
+	else:
+		if str(spec.get("name", "")) != "":
+			node.name = str(spec.name).validate_node_name()
+		elif node.name == &"":
+			node.name = str(spec.type).get_file().get_basename()
+		if str(spec.get("script", "")) != "":
+			_add_error(errors, _assign_script(node, str(spec.script)))
 	var children: Variant = spec.get("children", [])
-	if error == "" and children is Array:
-		for child_spec in children:
-			if not child_spec is Dictionary:
-				error = "Each child must be an object."
-				break
-			var child := _build(child_spec, scene_root)
-			if child.error != "":
-				error = child.error
-				break
-			node.add_child(child.node, true)
-			child.node.set_meta(&"_agent_new", true)
+	for child_spec in children if children is Array else []:
+		if not child_spec is Dictionary:
+			_add_error(errors, "Each child must be an object.")
+			continue
+		var child := _build_node(child_spec, scene_root, errors)
+		if child and node:
+			node.add_child(child, true)
+			child.set_meta(&"_agent_new", true)
+		elif child:
+			child.free()
+	if node == null:
+		return null
 	# After the children, so that node paths among them resolve.
 	var properties: Variant = spec.get("properties", {})
-	if error == "" and properties is Dictionary:
-		for key in properties:
-			error = Codec.assign(node, str(key), properties[key], scene_root)
-			if error != "":
-				error = "%s: %s" % [node.name, error]
-				break
+	for key in properties if properties is Dictionary else {}:
+		var error := Codec.assign(node, str(key), properties[key], scene_root)
+		if error != "":
+			_add_error(errors, "%s: %s" % [node.name, error])
 	for group in spec.get("groups", []) if spec.get("groups") is Array else []:
 		node.add_to_group(str(group), true)
-	if error != "":
-		node.free()
-		return {"node": null, "error": error}
-	return {"node": node, "error": ""}
+	return node
+
+
+static func _add_error(errors: PackedStringArray, error: String) -> void:
+	if error != "" and not error in errors:
+		errors.append(error)
 
 
 func _instantiate(type: String) -> Dictionary:
@@ -111,6 +126,10 @@ func _instantiate(type: String) -> Dictionary:
 		var scene := load(target.path) as PackedScene
 		var instance := scene.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) if scene and scene.can_instantiate() else null
 		return {"node": instance, "error": "" if instance else "Scene '%s' could not be instantiated." % type}
+	var requested := type
+	type = Renames.current(type)
+	if type != requested:
+		_renamed[requested] = type
 	if ClassDB.class_exists(type):
 		if not ClassDB.is_parent_class(type, "Node") or not ClassDB.can_instantiate(type):
 			return {"node": null, "error": "'%s' is not a node type that can be created." % type}
@@ -125,7 +144,23 @@ func _instantiate(type: String) -> Dictionary:
 			node.name = type
 			return {"node": node, "error": ""}
 	var similar := Array(ClassDB.get_inheriters_from_class("Node")).filter(func(c): return c.similarity(type) > 0.6)
-	return {"node": null, "error": "Unknown node type '%s'.%s" % [type, " Similar: %s" % ", ".join(similar.slice(0, 6)) if not similar.is_empty() else ""]}
+	return {"node": null, "error": "Unknown node type '%s'.%s type must be an engine class, an existing class_name or a .tscn path. For a game object of your own, use an engine class (CharacterBody2D for a player, Area2D for a pickup), set name to '%s' and give it a script." % [type, " Similar: %s." % ", ".join(similar.slice(0, 6)) if not similar.is_empty() else "", type]}
+
+
+## Remarks about a new node tree that the model should know about.
+func _notes(root: Node) -> String:
+	var out := PackedStringArray()
+	for old: String in _renamed:
+		out.append("%s is called %s in Godot 4; that was used." % [old, _renamed[old]])
+	for node: Node in [root] + root.find_children("*", "", true, false):
+		var is_shape := node is CollisionShape2D or node is CollisionPolygon2D or node is CollisionShape3D or node is CollisionPolygon3D
+		var parent := node.get_parent()
+		if is_shape and node != EditorInterface.get_edited_scene_root() and not (parent is CollisionObject2D or parent is CollisionObject3D):
+			out.append("%s has no effect here: a collision shape must be a direct child of a physics body or an Area." % node.name)
+		elif (node is CollisionObject2D or node is CollisionObject3D) and node.scene_file_path == "" and (node == root or node.owner == null or node.owner.scene_file_path == root.scene_file_path or node.owner == root.owner):
+			if not node.get_children().any(func(c): return c is CollisionShape2D or c is CollisionPolygon2D or c is CollisionShape3D or c is CollisionPolygon3D):
+				out.append("%s still needs a collision shape child." % node.name)
+	return "" if out.is_empty() else "\nNote: " + "\nNote: ".join(out)
 
 
 func _assign_script(node: Node, raw: String) -> String:
@@ -168,6 +203,7 @@ func create_scene(args: Dictionary) -> Dictionary:
 		return fail("Scene files must end in .tscn.")
 	if ResourceLoader.exists(target.path):
 		return fail("%s already exists. Open it with open_scene, or delete it first." % target.path)
+	_renamed.clear()
 	var built: Dictionary
 	if str(args.get("inherit", "")) != "":
 		var base := ctx.resolve_path(args.inherit)
@@ -215,7 +251,7 @@ func create_scene(args: Dictionary) -> Dictionary:
 	var opened := await ctx.edited_root(target.path)
 	if opened.error != "":
 		return fail(opened.error)
-	return ok("Created %s:\n%s" % [target.path, _format_tree(opened.root)])
+	return ok("Created %s:\n%s%s" % [target.path, _format_tree(opened.root), _notes(opened.root)])
 
 
 func open_scene(args: Dictionary) -> Dictionary:
@@ -331,6 +367,7 @@ func add_node(args: Dictionary) -> Dictionary:
 	spec.erase("parent")
 	if str(args.type).ends_with(".tscn") and ctx.resolve_path(args.type).path == root.scene_file_path:
 		return fail("A scene cannot contain itself.")
+	_renamed.clear()
 	var built := _build(spec, root)
 	if built.error != "":
 		return fail(built.error)
@@ -345,10 +382,7 @@ func add_node(args: Dictionary) -> Dictionary:
 	var message := "Added %s (%s)." % [root.get_path_to(node), node.get_class()]
 	if owned.size() > 1:
 		message += "\n" + _format_tree_from(node, root)
-	if node is CollisionObject2D or node is CollisionObject3D:
-		if node.scene_file_path == "" and not node.get_children().any(func(c): return c is CollisionShape2D or c is CollisionPolygon2D or c is CollisionShape3D or c is CollisionPolygon3D):
-			message += "\nNote: it still needs a collision shape child."
-	return ok(message)
+	return ok(message + _notes(node))
 
 
 static func _format_tree_from(node: Node, root: Node) -> String:

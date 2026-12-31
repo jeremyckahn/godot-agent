@@ -222,7 +222,8 @@ func set_autoload(args: Dictionary) -> Dictionary:
 
 
 func get_class_docs(args: Dictionary) -> Dictionary:
-	var name: String = args["class"].strip_edges()
+	var requested: String = args["class"].strip_edges()
+	var name := preload("class_renames.gd").current(requested)
 	var filter: String = args.get("filter", "")
 	var lines := PackedStringArray()
 	if not ClassDB.class_exists(name):
@@ -234,6 +235,8 @@ func get_class_docs(args: Dictionary) -> Dictionary:
 				return ok("\n".join(lines))
 		var similar := Array(ClassDB.get_class_list()).filter(func(c): return c.similarity(name) > 0.6 or c.containsn(name) and name.length() > 3)
 		return fail("There is no class '%s'.%s" % [name, " Similar: %s" % ", ".join(similar.slice(0, 10)) if not similar.is_empty() else " Built-in types such as Vector2 or Array are not listed here."])
+	if name != requested:
+		lines.append("%s is called %s in Godot 4." % [requested, name])
 	var chain := PackedStringArray()
 	var parent := ClassDB.get_parent_class(name)
 	while parent != "":

@@ -119,7 +119,7 @@ func test_instances_and_inheritance() -> void:
 
 
 func test_creation_errors() -> void:
-	await fails("create_scene", {"path": "res://s/x.tscn", "root_type": "Spatial"}, "Unknown node type")
+	await fails("create_scene", {"path": "res://s/x.tscn", "root_type": "Nod2D"}, "Similar: Node2D")
 	await fails("create_scene", {"path": "res://s/x.tscn", "children": [{"type": "Sprite2D", "propertys": {}}]}, "Unknown key 'propertys'")
 	await fails("create_scene", {"path": "res://s/x.txt"}, ".tscn")
 	ok(not FileAccess.file_exists("res://s/x.tscn"))
@@ -128,6 +128,32 @@ func test_creation_errors() -> void:
 	await fails("add_node", {"type": "Sprite2D", "properties": {"texture": "res://none.png"}}, "does not exist")
 	eq(EditorInterface.get_edited_scene_root().get_child_count(), 0)
 	contains((await run("add_node", {"type": "StaticBody2D"})).content, "collision shape")
+	contains((await run("add_node", {"type": "CollisionShape2D", "name": "Lost"})).content, "Lost has no effect here")
+
+
+func test_all_errors_in_a_tree_are_reported() -> void:
+	var made := await try_run("create_scene", {"path": "res://s/many.tscn", "root_type": "Node2D", "children": [
+		{"type": "Coin", "children": [{"type": "Sprite2D", "properties": {"textur": 1}}]},
+		{"type": "Label", "name": "Score", "properties": {"txt": "0"}},
+		{"type": "Label", "script": "res://s/none.gd"},
+	]})
+	ok(made.is_error)
+	for part in ["Unknown node type 'Coin'", "'textur'", "Score: Label has no property 'txt'", "none.gd"]:
+		contains(made.content, part)
+	ok(not FileAccess.file_exists("res://s/many.tscn"))
+
+
+func test_godot_3_names_are_translated() -> void:
+	var made := await run("create_scene", {"path": "res://s/old.tscn", "root_type": "Node2D", "children": [
+		{"type": "KinematicBody2D", "name": "Player", "children": [{"type": "Sprite", "name": "Art"}]}]})
+	contains(made.content, "KinematicBody2D is called CharacterBody2D in Godot 4")
+	contains(made.content, "Player still needs a collision shape")
+	var root := EditorInterface.get_edited_scene_root()
+	ok(root.get_node("Player") is CharacterBody2D and root.get_node("Player/Art") is Sprite2D)
+	contains((await run("get_class_docs", {"class": "KinematicBody2D"})).content, "velocity")
+	var renames: Dictionary = load("res://addons/godot_agent/tools/class_renames.gd").NEW_NAMES
+	for old: String in renames:
+		ok(not ClassDB.class_exists(old) and ClassDB.class_exists(renames[old]), "%s -> %s" % [old, renames[old]])
 
 
 func test_animation() -> void:
