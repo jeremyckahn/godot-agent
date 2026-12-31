@@ -22,7 +22,8 @@ func build_request(system: String, messages: Array, tools: Array) -> Dictionary:
 	# temperature is intentionally not sent.
 	if str(profile.get("reasoning_effort", "")) != "":
 		body["thinking"] = {"type": "adaptive", "display": "summarized"}
-		body["output_config"] = {"effort": profile.reasoning_effort}
+		# Current models cannot turn thinking off.
+		body["output_config"] = {"effort": "low" if profile.reasoning_effort == "off" else profile.reasoning_effort}
 	if not tools.is_empty():
 		body["tools"] = tools.map(func(t): return {
 			"name": t.name, "description": t.description, "input_schema": t.parameters,

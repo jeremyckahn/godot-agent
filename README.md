@@ -28,6 +28,7 @@ Tips for local models:
 
 - **Use a model that is trained for tool calling.** Larger ones do much better; very small ones lose track of multi-step work.
 - **Give it enough context:** 32k tokens or more, and at least 16k. Set the same number in the profile and in the server. For llama.cpp, start the server with `--jinja -c 32768`.
+- **Set _Reasoning effort_ to Off** if a thinking model takes minutes per step. It plans less, but answers right away.
 - **Turn on _Compact toolset_** for small models or short context windows. It offers only the most important tools.
 - If the server does not support tool calls, set *Tool calling* to the text-based mode.
 - Turn on *Model can see images* only for vision models. Others get a textual description of screenshots.

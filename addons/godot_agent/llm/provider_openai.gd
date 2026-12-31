@@ -15,8 +15,16 @@ func build_request(system: String, messages: Array, tools: Array) -> Dictionary:
 		body["max_completion_tokens" if official else "max_tokens"] = max_tokens
 	if profile.get("temperature") != null:
 		body["temperature"] = profile.temperature
-	if str(profile.get("reasoning_effort", "")) != "":
-		body["reasoning_effort"] = profile.reasoning_effort
+	var effort := str(profile.get("reasoning_effort", ""))
+	if effort == "off":
+		if base_url().begins_with("http://") and not base_url().contains(":11434"):
+			# llama.cpp, vLLM and similar servers pass this on to the model's chat template.
+			body["chat_template_kwargs"] = {"enable_thinking": false}
+		else:
+			# Hosted services reject unknown fields. Ollama understands this one, too.
+			body["reasoning_effort"] = "none"
+	elif effort != "":
+		body["reasoning_effort"] = effort
 	if not tools.is_empty():
 		body["tools"] = tools.map(func(t): return {
 			"type": "function",

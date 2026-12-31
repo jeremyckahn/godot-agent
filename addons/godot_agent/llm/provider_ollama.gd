@@ -21,7 +21,9 @@ func build_request(system: String, messages: Array, tools: Array) -> Dictionary:
 		"options": options,
 	}
 	var effort := str(profile.get("reasoning_effort", ""))
-	if effort != "":
+	if effort == "off":
+		body["think"] = false
+	elif effort != "":
 		# Only some models accept levels; `true` works for every thinking model.
 		body["think"] = effort if str(profile.get("model", "")).contains("gpt-oss") else true
 	if not tools.is_empty():

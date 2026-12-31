@@ -103,6 +103,20 @@ func test_openai_preserves_call_extras() -> void:
 	eq(sent.tool_calls[0].extra_content.google.thought_signature, "sig")
 
 
+func test_reasoning_off() -> void:
+	var build := func(provider: GDScript, url: String) -> Dictionary:
+		return provider.new(_profile({"reasoning_effort": "off", "base_url": url})).build_request("", [], []).body
+	var local: Dictionary = build.call(OpenAI, "http://localhost:8080/v1")
+	eq(local.chat_template_kwargs, {"enable_thinking": false})
+	ok(not local.has("reasoning_effort"))
+	for url in ["https://api.openai.com/v1", "http://localhost:11434/v1"]:
+		var body: Dictionary = build.call(OpenAI, url)
+		eq(body.reasoning_effort, "none")
+		ok(not body.has("chat_template_kwargs"))
+	eq(build.call(Ollama, "http://localhost:11434").think, false)
+	eq(build.call(Anthropic, "https://h/v1").output_config, {"effort": "low"})
+
+
 func test_anthropic_request() -> void:
 	var request := Anthropic.new(_profile({"temperature": 0.3, "reasoning_effort": "high"})).build_request("sys", HISTORY, TOOLS)
 	eq(request.url, "http://h/v1/messages")

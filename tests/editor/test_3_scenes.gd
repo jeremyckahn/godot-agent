@@ -141,6 +141,8 @@ func test_all_errors_in_a_tree_are_reported() -> void:
 	for part in ["Unknown node type 'Coin'", "'textur'", "Score: Label has no property 'txt'", "none.gd"]:
 		contains(made.content, part)
 	ok(not FileAccess.file_exists("res://s/many.tscn"))
+	await run("create_scene", {"path": "res://s/area.tscn"})
+	await fails("add_node", {"type": "Area2D", "properties": {"shape": {"type": "CircleShape2D"}}}, "Add a CollisionShape2D child")
 
 
 func test_godot_3_names_are_translated() -> void:

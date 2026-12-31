@@ -180,6 +180,8 @@ static func _unknown_property(object: Object, name: String) -> String:
 	var text := "%s has no property '%s'." % [object.get_class(), name]
 	if not candidates.is_empty():
 		text += " Similar: %s." % ", ".join(candidates.slice(0, 5).map(func(c): return c[1]))
+	if name in ["shape", "shapes", "collision_shape"] and (object is CollisionObject2D or object is CollisionObject3D):
+		return text + " Add a %s child and set its shape property." % ("CollisionShape2D" if object is CollisionObject2D else "CollisionShape3D")
 	if object.get_script() == null:
 		text += " If it is an exported script variable, attach the script first."
 	return text

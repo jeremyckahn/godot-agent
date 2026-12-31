@@ -8,7 +8,7 @@ const LlmClient := preload("../llm/llm_client.gd")
 const JsonUtil := preload("../core/json_util.gd")
 
 const APIS := [["openai", "OpenAI-compatible"], ["anthropic", "Anthropic"], ["ollama", "Ollama (native)"]]
-const EFFORTS := ["", "low", "medium", "high", "xhigh", "max"]
+const EFFORTS := ["", "off", "low", "medium", "high", "xhigh", "max"]
 const MODES := [
 	[Config.MODE_ASK, "Ask before every change"],
 	[Config.MODE_AUTO_EDIT, "Edit and run freely, ask before commands"],
@@ -119,7 +119,8 @@ func _build_profiles() -> Control:
 	_number("max_output_tokens", "Max output tokens", 0, 1000000, 256)
 	_hint("0 uses the server's default.")
 	_line("temperature", "Temperature", "Server default")
-	_option("reasoning_effort", "Reasoning effort", EFFORTS.map(func(e): return "Default" if e == "" else e))
+	_option("reasoning_effort", "Reasoning effort", EFFORTS.map(func(e): return "Default" if e == "" else e.capitalize()))
+	_hint("Off makes thinking models such as Qwen3 answer right away, which is much faster on slow hardware. Claude models use their lowest setting instead.")
 	_check("stream", "Stream responses", "Turn off for servers that cannot stream tool calls")
 	_number("timeout", "Timeout (seconds)", 10, 7200, 10)
 	_line("extra_headers", "Extra headers (JSON)", "{\"X-Title\": \"Godot\"}")
