@@ -91,13 +91,20 @@ func run_project(args: Dictionary) -> Dictionary:
 		elif was_playing or Time.get_ticks_msec() > deadline - 25000:
 			break
 	if not ctx.bridge.connected and ctx.bridge.entries.is_empty():
-		var log_text := _log_file_tail()
-		if not was_playing:
-			return fail("The game did not start.\n" + log_text)
-		var report := "The game quit right after starting; it is not running.\n" + log_text
-		return fail(report) if log_text.contains("ERROR") else ok(report)
+		return _describe_early_exit(was_playing)
 	await _wait(clampf(args.get("wait_seconds", 3.0), 0.0, 60.0), func(): return not ctx.bridge.connected)
+	if not ctx.bridge.connected and ctx.bridge.entries.is_empty():
+		# The connection can close before the last messages of a quitting game arrive.
+		return _describe_early_exit(true)
 	return ok(_describe_run())
+
+
+func _describe_early_exit(was_playing: bool) -> Dictionary:
+	var log_text := _log_file_tail()
+	if not was_playing:
+		return fail("The game did not start.\n" + log_text)
+	var report := "The game quit right after starting; it is not running.\n" + log_text
+	return fail(report) if log_text.contains("ERROR") else ok(report)
 
 
 ## The "Main Run Args" field of the editor's run dialog. The editor launches the game with

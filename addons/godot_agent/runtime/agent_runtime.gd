@@ -24,6 +24,8 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
 	if _log:
 		_flush()
+		# A thread sends the messages. Let it finish before the game closes the connection.
+		OS.delay_msec(50)
 		OS.remove_logger(_log)
 		EngineDebugger.unregister_message_capture(CHANNEL)
 

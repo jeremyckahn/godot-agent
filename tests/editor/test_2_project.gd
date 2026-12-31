@@ -36,7 +36,8 @@ func test_class_docs() -> void:
 	contains(docs, "var velocity: Vector2")
 	contains(docs, "MOTION_MODE_GROUNDED=0")
 	contains((await run("get_class_docs", {"class": "CharacterBody2D", "filter": "position", "inherited": true})).content, "var position: Vector2")
-	await fails("get_class_docs", {"class": "KinematicBody2D"}, "no class")
+	await fails("get_class_docs", {"class": "CharacterBdy2D"}, "no class")
+	contains((await run("get_class_docs", {"class": "KinematicBody2D"})).content, "is called CharacterBody2D in Godot 4")
 	contains((await run("search_classes", {"query": "move_and_slide"})).content, "CharacterBody2D.move_and_slide()")
 
 
