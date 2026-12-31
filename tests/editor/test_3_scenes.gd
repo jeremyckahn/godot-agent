@@ -125,7 +125,7 @@ func test_creation_errors() -> void:
 	ok(not FileAccess.file_exists("res://s/x.tscn"))
 	await run("create_scene", {"path": "res://s/y.tscn"})
 	await fails("create_scene", {"path": "res://s/y.tscn"}, "already exists")
-	await fails("add_node", {"type": "Sprite2D", "properties": {"texture": "res://none.png"}}, "does not exist")
+	await fails("add_node", {"type": "Nod2D"}, "Similar: Node2D")
 	eq(EditorInterface.get_edited_scene_root().get_child_count(), 0)
 	contains((await run("add_node", {"type": "StaticBody2D"})).content, "collision shape")
 	contains((await run("add_node", {"type": "CollisionShape2D", "name": "Lost"})).content, "Lost has no effect here")
@@ -133,16 +133,27 @@ func test_creation_errors() -> void:
 
 func test_all_errors_in_a_tree_are_reported() -> void:
 	var made := await try_run("create_scene", {"path": "res://s/many.tscn", "root_type": "Node2D", "children": [
-		{"type": "Coin", "children": [{"type": "Sprite2D", "properties": {"textur": 1}}]},
-		{"type": "Label", "name": "Score", "properties": {"txt": "0"}},
-		{"type": "Label", "script": "res://s/none.gd"},
+		{"type": "Coin", "children": [{"type": "Hero"}]},
+		{"type": "Label", "txt": "0"},
 	]})
 	ok(made.is_error)
-	for part in ["Unknown node type 'Coin'", "'textur'", "Score: Label has no property 'txt'", "none.gd"]:
+	for part in ["Unknown node type 'Coin'", "Unknown node type 'Hero'", "Unknown key 'txt'"]:
 		contains(made.content, part)
 	ok(not FileAccess.file_exists("res://s/many.tscn"))
 	await run("create_scene", {"path": "res://s/area.tscn"})
-	await fails("add_node", {"type": "Area2D", "properties": {"shape": {"type": "CircleShape2D"}}}, "Add a CollisionShape2D child")
+
+
+func test_parts_that_do_not_fit_are_left_out() -> void:
+	# Reduced from what a 4B model really sent. It repeated the call while it was rejected.
+	var made := await run("create_scene", {"path": "res://s/partial.tscn", "root_type": "Node2D", "children": [
+		{"type": "CharacterBody2D", "name": "Player", "script": "res://s/none.gd", "properties": {"position": [100, 50], "speed": 200}},
+		{"type": "Area2D", "name": "Coins", "properties": {"shape": {"type": "CircleShape2D"}, "children": [{"type": "Sprite2D", "name": "Art", "properties": {"texture": "res://none.png"}}]}}]})
+	for part in ["NOT applied", "none.gd", "no property 'speed'", "Add a CollisionShape2D child", "Art: texture: resource 'res://none.png' does not exist"]:
+		contains(made.content, part)
+	var root := EditorInterface.get_edited_scene_root()
+	eq(root.get_node("Player").position, Vector2(100, 50))
+	ok(root.get_node("Coins/Art") is Sprite2D)
+	lacks((await run("add_node", {"type": "Node2D"})).content, "NOT applied", "nothing is left over from the last call")
 
 
 func test_godot_3_names_are_translated() -> void:

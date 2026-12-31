@@ -5,6 +5,7 @@ extends "toolset.gd"
 const Renames := preload("class_renames.gd")
 const SCENE_ARG := {"type": "string", "description": "Scene file; default is the open scene"}
 
+var _skipped := PackedStringArray()  # parts of the current tree that could not be applied
 var _renamed := {}  # outdated class names in the current call -> their new names
 
 
@@ -62,9 +63,13 @@ func register(r: Registry) -> void:
 # --- Creating nodes ---
 
 ## Instantiates a node tree from a description. Returns {node, error}.
-## Collects the errors of the whole tree, because every retry is slow with a local model.
+## Only a wrong structure stops the tree from being created, and all such errors are reported
+## at once. Properties and scripts that do not fit are left out and listed in _skipped.
+## Sending a whole tree again is slow with a local model, and small models get stuck on it.
 func _build(spec: Dictionary, scene_root: Node) -> Dictionary:
 	var errors := PackedStringArray()
+	_skipped.clear()
+	_renamed.clear()
 	var node := _build_node(spec, scene_root, errors)
 	if errors.is_empty():
 		return {"node": node, "error": ""}
@@ -74,6 +79,14 @@ func _build(spec: Dictionary, scene_root: Node) -> Dictionary:
 
 
 func _build_node(spec: Dictionary, scene_root: Node, errors: PackedStringArray) -> Node:
+	# Models sometimes put these among the properties. No node has properties of these names.
+	if spec.get("properties") is Dictionary:
+		for key in ["children", "groups"]:
+			if spec.properties.has(key) and not spec.has(key):
+				spec = spec.duplicate()
+				spec.properties = spec.properties.duplicate()
+				spec[key] = spec.properties[key]
+				spec.properties.erase(key)
 	var allowed := ["type", "name", "properties", "script", "groups", "children", "scene", "parent", "index"]
 	for key in spec:
 		if not key in allowed:
@@ -88,7 +101,8 @@ func _build_node(spec: Dictionary, scene_root: Node, errors: PackedStringArray) 
 		elif node.name == &"":
 			node.name = str(spec.type).get_file().get_basename()
 		if str(spec.get("script", "")) != "":
-			_add_error(errors, _assign_script(node, str(spec.script)))
+			var script_error := _assign_script(node, str(spec.script))
+			_add_error(_skipped, "%s: %s" % [node.name, script_error] if script_error != "" else "")
 	var children: Variant = spec.get("children", [])
 	for child_spec in children if children is Array else []:
 		if not child_spec is Dictionary:
@@ -107,7 +121,7 @@ func _build_node(spec: Dictionary, scene_root: Node, errors: PackedStringArray) 
 	for key in properties if properties is Dictionary else {}:
 		var error := Codec.assign(node, str(key), properties[key], scene_root)
 		if error != "":
-			_add_error(errors, "%s: %s" % [node.name, error])
+			_add_error(_skipped, "%s: %s" % [node.name, error])
 	for group in spec.get("groups", []) if spec.get("groups") is Array else []:
 		node.add_to_group(str(group), true)
 	return node
@@ -160,7 +174,10 @@ func _notes(root: Node) -> String:
 		elif (node is CollisionObject2D or node is CollisionObject3D) and node.scene_file_path == "" and (node == root or node.owner == null or node.owner.scene_file_path == root.scene_file_path or node.owner == root.owner):
 			if not node.get_children().any(func(c): return c is CollisionShape2D or c is CollisionPolygon2D or c is CollisionShape3D or c is CollisionPolygon3D):
 				out.append("%s still needs a collision shape child." % node.name)
-	return "" if out.is_empty() else "\nNote: " + "\nNote: ".join(out)
+	var text := "" if out.is_empty() else "\nNote: " + "\nNote: ".join(out)
+	if not _skipped.is_empty():
+		text += "\nThe nodes exist now, but these parts were NOT applied. Fix them with set_node_properties or attach_script; do not create the nodes again:\n- " + "\n- ".join(_skipped)
+	return text
 
 
 func _assign_script(node: Node, raw: String) -> String:
@@ -204,6 +221,7 @@ func create_scene(args: Dictionary) -> Dictionary:
 	if ResourceLoader.exists(target.path):
 		return fail("%s already exists. Open it with open_scene, or delete it first." % target.path)
 	_renamed.clear()
+	_skipped.clear()
 	var built: Dictionary
 	if str(args.get("inherit", "")) != "":
 		var base := ctx.resolve_path(args.inherit)
@@ -367,7 +385,6 @@ func add_node(args: Dictionary) -> Dictionary:
 	spec.erase("parent")
 	if str(args.type).ends_with(".tscn") and ctx.resolve_path(args.type).path == root.scene_file_path:
 		return fail("A scene cannot contain itself.")
-	_renamed.clear()
 	var built := _build(spec, root)
 	if built.error != "":
 		return fail(built.error)

@@ -26,7 +26,7 @@ Add a profile, choose a model with **List Models**, and press **Test**, which al
 
 Tips for local models:
 
-- **Use a model that is trained for tool calling.** Larger ones do much better; very small ones lose track of multi-step work.
+- **Use a model that is trained for tool calling.** Larger ones do much better; very small ones lose track of multi-step work. In our trials a 4B model (Qwen3 4B) did not manage to finish a simple coin game.
 - **Give it enough context:** 32k tokens or more, and at least 16k. Set the same number in the profile and in the server. For llama.cpp, start the server with `--jinja -c 32768`.
 - **Set _Reasoning effort_ to Off** if a thinking model takes minutes per step. It plans less, but answers right away.
 - **Turn on _Compact toolset_** for small models or short context windows. It offers only the most important tools.
