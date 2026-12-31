@@ -366,6 +366,10 @@ func create_tileset(args: Dictionary) -> Dictionary:
 			return fail("The texture %s is smaller than one tile." % spec.texture)
 		var one_way: Array = spec.get("one_way", []) if spec.get("one_way") is Array else []
 		var solid: Variant = spec.get("solid", [])
+		var all_solid := str(solid).to_lower() in ["true", "all"]
+		if not all_solid and not solid is Array and str(solid).to_lower() != "false":
+			return fail("`solid` must be \"all\" or a list of [column, row] tiles.")
+		var solid_count := 0
 		var half := Vector2(size) / 2.0
 		var square := PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)])
 		for y in grid.y:
@@ -373,13 +377,14 @@ func create_tileset(args: Dictionary) -> Dictionary:
 				var at := Vector2i(x, y)
 				source.create_tile(at)
 				var is_one_way := one_way.any(func(c): return c is Array and Vector2i(int(c[0]), int(c[1])) == at)
-				var is_solid: bool = solid is String and solid == "all" or solid is Array and solid.any(func(c): return c is Array and Vector2i(int(c[0]), int(c[1])) == at)
+				var is_solid: bool = all_solid or solid is Array and solid.any(func(c): return c is Array and Vector2i(int(c[0]), int(c[1])) == at)
 				if is_solid or is_one_way:
+					solid_count += 1
 					var data := source.get_tile_data(at, 0)
 					data.add_collision_polygon(0)
 					data.set_collision_polygon_points(0, 0, square)
 					data.set_collision_polygon_one_way(0, 0, is_one_way)
-		summary.append("source %d: %s, %dx%d tiles" % [id, spec.texture, grid.x, grid.y])
+		summary.append("source %d: %s, %dx%d tiles, %d with collision" % [id, spec.texture, grid.x, grid.y, solid_count])
 	var error := ctx.save_resource(tileset, target.path)
 	if error != "":
 		return fail(error)

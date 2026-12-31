@@ -23,7 +23,10 @@ class Images:
 		# Pixel art should stay crisp when enlarged.
 		if decoded.get_width() < 200:
 			rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		rect.custom_minimum_size.y = Style.px(clampf(decoded.get_height(), 64, 200))
+		var limit := Style.px(clampf(decoded.get_height(), 64, 200))
+		var ratio := float(decoded.get_height()) / decoded.get_width()
+		rect.custom_minimum_size.y = limit
+		rect.resized.connect(func(): rect.custom_minimum_size.y = minf(limit, rect.size.x * ratio))
 		rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		return rect
 

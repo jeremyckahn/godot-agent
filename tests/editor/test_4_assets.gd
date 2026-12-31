@@ -46,6 +46,10 @@ func test_tiles() -> void:
 	var tileset: TileSet = load("res://a/tiles.tres")
 	eq(tileset.get_source(0).get_tile_data(Vector2i(0, 0), 0).get_collision_polygons_count(0), 1)
 	eq(tileset.get_source(0).get_tile_data(Vector2i(1, 0), 0).get_collision_polygons_count(0), 0)
+	for solid in [true, "all"]:
+		var path := "res://a/solid_%s.tres" % solid
+		contains((await run("create_tileset", {"path": path, "tile_size": [16, 16], "sources": [{"texture": "res://a/tiles.png", "solid": solid}]})).content, "2 with collision")
+	await fails("create_tileset", {"path": "res://a/no.tres", "tile_size": [16, 16], "sources": [{"texture": "res://a/tiles.png", "solid": "some"}]}, "list of [column, row]")
 	await run("create_scene", {"path": "res://a/map.tscn", "children": [{"type": "TileMapLayer", "name": "Map", "properties": {"tile_set": "res://a/tiles.tres"}}]})
 	await run("set_tilemap_cells", {"node": "Map", "origin": [-1, 2], "rows": ["#.#", " o "], "legend": {"#": {"source": 0, "atlas": [0, 0]}, "o": {"atlas": [1, 0]}}})
 	var map: TileMapLayer = EditorInterface.get_edited_scene_root().get_node("Map")

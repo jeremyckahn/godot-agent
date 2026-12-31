@@ -434,6 +434,8 @@ func _show_plan(plan: Array) -> void:
 		if step.status == "done":
 			done += 1
 	plan_header.text = "Plan: %d of %d done" % [done, plan.size()]
+	# A finished plan only takes up space.
+	plan_header.button_pressed = done < plan.size() or plan.is_empty()
 
 
 func _open_link(target: String) -> void:

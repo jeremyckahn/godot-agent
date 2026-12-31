@@ -526,7 +526,7 @@ func attach_script(args: Dictionary) -> Dictionary:
 	for property in script.get_script_property_list():
 		if property.usage & PROPERTY_USAGE_EDITOR and property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			exported.append(property.name)
-	return ok("Attached %s to %s.%s" % [script.resource_path, args.node, " Exported properties: %s." % ", ".join(exported) if not exported.is_empty() else ""])
+	return ok("Attached %s to %s.%s" % [script.resource_path, found.node.name, " Exported properties: %s." % ", ".join(exported) if not exported.is_empty() else ""])
 
 
 func connect_signal(args: Dictionary) -> Dictionary:

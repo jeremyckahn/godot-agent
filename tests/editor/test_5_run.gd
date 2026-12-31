@@ -74,6 +74,21 @@ func test_game_that_quits_or_fails() -> void:
 	await fails("run_project", {"scene": "res://g/none.tscn"}, "does not exist")
 
 
+func test_player_lands_on_painted_tiles() -> void:
+	await run("create_image", {"path": "res://g/ground.png", "rows": ["#"], "palette": {"#": "brown"}, "pixel_size": 32})
+	await run("create_tileset", {"path": "res://g/ground.tres", "tile_size": [32, 32], "sources": [{"texture": "res://g/ground.png", "solid": true}]})
+	await run("write_file", {"path": "res://g/faller.gd", "content": "extends CharacterBody2D\nfunc _physics_process(delta: float) -> void:\n\tvelocity += get_gravity() * delta\n\tmove_and_slide()\n"})
+	await run("create_scene", {"path": "res://g/fall.tscn", "root_type": "Node2D", "children": [
+		{"type": "TileMapLayer", "name": "Map", "properties": {"tile_set": "res://g/ground.tres"}},
+		{"type": "CharacterBody2D", "name": "Faller", "script": "res://g/faller.gd", "properties": {"position": [48, 0]}, "children": [
+			{"type": "CollisionShape2D", "name": "Shape", "properties": {"shape": {"type": "RectangleShape2D", "size": [20, 20]}}}]}]})
+	await run("set_tilemap_cells", {"node": "Map", "origin": [0, 3], "rows": ["####"], "legend": {"#": {"source": 0, "atlas": [0, 0]}}})
+	await run("run_project", {"scene": "res://g/fall.tscn", "wait_seconds": 1.5})
+	var state: Dictionary = JSON.parse_string((await run("inspect_game", {"node": "Faller", "properties": ["position"]})).content)
+	ok(absf(state.properties.position[1] - 86.0) < 1.0, "rests on the tiles: %s" % str(state.properties.position))
+	await run("stop_project")
+
+
 func test_editor_script() -> void:
 	contains((await run("run_editor_script", {"code": "print(\"hey\")\nreturn 6 * 7"})).content, "hey\nReturned: 42")
 	await fails("run_editor_script", {"code": "var x = "}, "does not compile")

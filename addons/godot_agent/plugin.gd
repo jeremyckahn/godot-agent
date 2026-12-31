@@ -58,6 +58,7 @@ func _enter_tree() -> void:
 	context = ToolContext.new()
 	context.checkpoints = checkpoints
 	context.log = _log
+	context.watch_imports()
 	context.bridge = _bridge
 	context.temp_dir = paths.get_cache_dir().path_join("godot_agent").path_join(project_id)
 	registry = Registry.new()
@@ -112,6 +113,7 @@ func _disable_plugin() -> void:
 
 
 func _add_dock() -> void:
+	# A column of its own keeps the chat and the Inspector visible side by side.
 	# EditorDock replaced add_control_to_dock() after 4.5; referring to it by name
 	# keeps this script loadable on both.
 	if ClassDB.class_exists(&"EditorDock"):
@@ -119,11 +121,11 @@ func _add_dock() -> void:
 		_editor_dock.set("title", "Agent")
 		_editor_dock.set("layout_key", "godot_agent")
 		_editor_dock.set("dock_icon", Style.icon(&"Script"))
-		_editor_dock.set("default_slot", ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_SLOT_RIGHT_UL"))
+		_editor_dock.set("default_slot", ClassDB.class_get_integer_constant(&"EditorDock", &"DOCK_SLOT_RIGHT_UR"))
 		_editor_dock.add_child(dock)
 		call(&"add_dock", _editor_dock)
 	else:
-		add_control_to_dock(DOCK_SLOT_RIGHT_UL, dock)
+		add_control_to_dock(DOCK_SLOT_RIGHT_UR, dock)
 
 
 ## Volatile facts, attached to each message so that the system prompt stays constant.

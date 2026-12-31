@@ -126,6 +126,21 @@ static func frame() -> Signal:
 	return (Engine.get_main_loop() as SceneTree).process_frame
 
 
+## The progress dialog of an import draws frames, so waiting code can resume in the middle
+## of it. is_scanning() does not cover that.
+var _importing := false
+
+
+func watch_imports() -> void:
+	var fs := EditorInterface.get_resource_filesystem()
+	fs.resources_reimporting.connect(_set_importing.bind(true))
+	fs.resources_reimported.connect(_set_importing.bind(false))
+
+
+func _set_importing(_paths: PackedStringArray, value: bool) -> void:
+	_importing = value
+
+
 func wait_until_idle(timeout := 60.0) -> void:
 	var fs := EditorInterface.get_resource_filesystem()
 	var deadline := Time.get_ticks_msec() + int(timeout * 1000)
@@ -133,7 +148,7 @@ func wait_until_idle(timeout := 60.0) -> void:
 	# Imports start a frame or two after a scan ends, so ask for several quiet frames.
 	while quiet < 3 and Time.get_ticks_msec() < deadline:
 		await frame()
-		quiet = 0 if fs.is_scanning() else quiet + 1
+		quiet = 0 if fs.is_scanning() or _importing else quiet + 1
 
 
 ## Makes the editor notice created, changed or deleted files and waits for imports.

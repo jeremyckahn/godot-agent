@@ -153,6 +153,11 @@ func test_settings_dialog() -> void:
 	dialog.hide()
 
 
+func test_dock_is_visible_by_default() -> void:
+	ok(plugin.dock.is_visible_in_tree(), "the chat is not hidden behind another tab")
+	ok(plugin.dock.size.x >= 250, "width %s" % plugin.dock.size.x)
+
+
 func test_editor_state_mentions_scene() -> void:
 	await run("open_scene", {"path": "res://e/r.tscn"})
 	contains(plugin.describe_editor_state(), "res://e/r.tscn")
