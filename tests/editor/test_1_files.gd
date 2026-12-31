@@ -43,21 +43,24 @@ func test_search_and_list() -> void:
 
 
 func test_move_updates_references() -> void:
-	await run("write_file", {"path": "res://m/part.gd", "content": "extends Node\n"})
-	await run("write_file", {"path": "res://m/part.gd2.txt", "content": "res://m/part.gd2.txt"})
-	await run("write_file", {"path": "res://m/user.gd", "content": "extends Node\nconst P = preload(\"res://m/part.gd\")\n"})
-	await run("create_scene", {"path": "res://m/s.tscn", "root_type": "Node", "children": [{"type": "Node", "name": "A", "script": "res://m/part.gd"}]})
-	await run("set_autoload", {"name": "PartLoader", "path": "res://m/part.gd"})
-	var moved := await run("move_file", {"from": "res://m/part.gd", "to": "res://n/piece.gd"})
-	contains(moved.content, "res://m/user.gd")
-	contains(text("res://m/user.gd"), "res://n/piece.gd")
-	contains(text("res://m/s.tscn"), "res://n/piece.gd")
-	eq(text("res://m/part.gd2.txt"), "res://m/part.gd2.txt", "longer names are not touched")
+	# The tool also updates this file, and the editor would then reload the running test.
+	# So no path below may appear here in full.
+	var m := "res://m"
+	await run("write_file", {"path": m + "/part.gd", "content": "extends Node\n"})
+	await run("write_file", {"path": m + "/part.gd2.txt", "content": m + "/part.gd2.txt"})
+	await run("write_file", {"path": m + "/user.gd", "content": "extends Node\nconst P = preload(\"%s/part.gd\")\n" % m})
+	await run("create_scene", {"path": m + "/s.tscn", "root_type": "Node", "children": [{"type": "Node", "name": "A", "script": m + "/part.gd"}]})
+	await run("set_autoload", {"name": "PartLoader", "path": m + "/part.gd"})
+	var moved := await run("move_file", {"from": m + "/part.gd", "to": "res://n/piece.gd"})
+	contains(moved.content, m + "/user.gd")
+	contains(text(m + "/user.gd"), "res://n/piece.gd")
+	contains(text(m + "/s.tscn"), "res://n/piece.gd")
+	eq(text(m + "/part.gd2.txt"), m + "/part.gd2.txt", "longer names are not touched")
 	contains(str(ProjectSettings.get_setting("autoload/PartLoader")), "res://n/piece.gd")
 	contains((await run("check_project")).content, "No main scene")
 	await run("set_autoload", {"name": "PartLoader", "remove": true})
-	await run("move_file", {"from": "res://m", "to": "res://moved"})
-	ok(FileAccess.file_exists("res://moved/user.gd") and not DirAccess.dir_exists_absolute("res://m"))
+	await run("move_file", {"from": m, "to": "res://moved"})
+	ok(FileAccess.file_exists("res://moved/user.gd") and not DirAccess.dir_exists_absolute(m))
 	ok(load("res://moved/s.tscn").instantiate().get_node("A").get_script() != null)
 
 
