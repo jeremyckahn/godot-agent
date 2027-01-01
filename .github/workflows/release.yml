@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches plugin.cfg
+        run: |
+          version=$(sed -n 's/^version="\(.*\)"$/\1/p' addons/godot_agent/plugin.cfg)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag is $TAG, but plugin.cfg says $version."
+            exit 1
+          fi
+      # Only the addon: a README or LICENSE at the top level could overwrite the user's own.
+      - name: Build the zip
+        run: git archive --format=zip -o "godot-agent-$TAG.zip" HEAD addons
+      - name: Create the release
+        run: |
+          gh release create "$TAG" "godot-agent-$TAG.zip" --verify-tag --title "Godot Agent $TAG" --generate-notes \
+            --notes "Requires Godot 4.5 or later. Extract \`godot-agent-$TAG.zip\` into your project's folder and enable **Godot Agent** in *Project > Project Settings > Plugins*."
