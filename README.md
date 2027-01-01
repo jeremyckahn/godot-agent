@@ -61,6 +61,8 @@ Approval cards show the change as a diff or the exact code to be run.
 
 Reverting restores files the agent changed with its file, scene, asset and project tools. It cannot undo the effects of commands, editor scripts or the game itself.
 
+When a server refuses a request, the agent saves that request to `last_refused_request.txt` in the editor's data folder and shows the path in the chat. It holds the chat but no API key, and helps with bug reports. Only the latest one is kept.
+
 With a hosted model, your messages and whatever the agent reads (files, scene contents, screenshots) are sent to that provider.
 
 ## What the agent can do

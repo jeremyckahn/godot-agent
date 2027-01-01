@@ -109,7 +109,15 @@ func test_commands() -> void:
 	contains(result.content, "project.godot")
 	contains((await run("run_command", {"program": "echo", "arguments": ["$HOME; `id`"]})).content, "$HOME; `id`", )
 	await fails("run_command", {"program": "false"}, "Exit code 1")
+	contains((await run("run_command", {"program": "printf", "arguments": ["\\033[90m\\033[1mgrey\\033[0m ok"]})).content, "\ngrey ok")
 	await fails("run_command", {"program": "sleep", "arguments": ["30"], "timeout_seconds": 1}, "Timed out")
+
+
+func test_failed_export_report() -> void:
+	var text: String = load("res://addons/godot_agent/tools/run_tools.gd")._clean_export_log("Exit code 1.\n[  16% ] scan | x\n[ DONE ] scan\nERROR: If this project does not use C#, use a non-C# editor build to export the project.\n")
+	lacks(text, "scan")
+	contains(text, "Exit code 1.\nERROR")
+	contains(text, "standard edition of Godot")
 
 
 func test_export_leaves_the_agent_out() -> void:

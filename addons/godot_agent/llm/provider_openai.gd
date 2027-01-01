@@ -109,7 +109,7 @@ func _convert(system: String, messages: Array) -> Array:
 
 ## Servers that re-parse the history reject malformed JSON, so never send any back.
 static func _valid_arguments(raw: String) -> String:
-	if JsonUtil.parse(raw).ok:
+	if JsonUtil.parse(raw).ok and not JsonUtil.has_control_characters(raw):
 		return raw
 	var lenient := JsonUtil.parse_object_lenient(raw)
 	return JsonUtil.stringify(lenient.value) if lenient.ok else "{}"

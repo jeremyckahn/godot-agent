@@ -336,6 +336,11 @@ func run_command(args: Dictionary) -> Dictionary:
 	return fail(result.text) if result.code != 0 else ok(result.text)
 
 
+## Removes colors and other escape sequences that only mean something to a terminal.
+static func strip_terminal_codes(text: String) -> String:
+	return RegEx.create_from_string("\\x1b(\\[[0-9;?]*[ -/]*[@-~]|\\][^\\x07\\x1b]*(\\x07|\\x1b\\\\)|[@-Z\\\\^_])").sub(text, "", true)
+
+
 ## Runs a process without blocking the editor. Returns {code, text}.
 func execute(program: String, arguments: PackedStringArray, timeout: float) -> Dictionary:
 	# There is no API to set the working directory, so a small wrapper changes into it.
@@ -372,7 +377,7 @@ func execute(program: String, arguments: PackedStringArray, timeout: float) -> D
 			break
 		output.append_array(rest)
 	pipe.close()
-	var text := output.get_string_from_utf8().strip_edges()
+	var text := strip_terminal_codes(output.get_string_from_utf8()).strip_edges()
 	if stopped != "":
 		return {"code": -1, "text": (text + "\n" + stopped).strip_edges()}
 	var code := OS.get_process_exit_code(process.pid)
@@ -430,7 +435,7 @@ func set_export_preset(args: Dictionary) -> Dictionary:
 		else:
 			config.set_value(options, "custom_template/debug", "")
 	for key: String in args.get("options", {}):
-		var current: Variant = config.get_value(options, key, null)
+		var current: Variant = config.get_value(options, key) if config.has_section_key(options, key) else null
 		config.set_value(options, key, JsonUtil.normalize(args.options[key]) if current == null else type_convert(args.options[key], typeof(current)))
 	var error := ctx.write_bytes(PRESETS, config.encode_to_text().to_utf8_buffer())
 	if error != "":
@@ -463,8 +468,16 @@ func export_project(args: Dictionary) -> Dictionary:
 	var mode := "--export-pack" if pack else ("--export-debug" if args.get("debug", false) else "--export-release")
 	var result := await execute(OS.get_executable_path(), PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"), mode, args.preset, ProjectSettings.globalize_path(target.path)]), 600.0)
 	if not FileAccess.file_exists(target.path):
-		return fail("The export failed.\n" + result.text.right(4000))
+		return fail("The export failed.\n" + _clean_export_log(result.text))
 	return ok("Exported %s (%d KB)." % [target.path, FileAccess.open(target.path, FileAccess.READ).get_length() / 1024])
+
+
+## Drops progress lines and says what the model cannot know.
+static func _clean_export_log(text: String) -> String:
+	text = RegEx.create_from_string("(?m)^\\[( *\\d+%| DONE) \\].*\\n?").sub(text, "", true).strip_edges().right(4000)
+	if text.contains("non-C# editor build"):
+		text += "\nThis depends on the installed editor; nothing in the project can change it. Tell the user to open the project in the standard edition of Godot (without .NET), install its export templates, and export there."
+	return text
 
 
 static func _presets_for(config: ConfigFile, platforms: Array) -> PackedStringArray:

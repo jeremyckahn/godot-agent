@@ -22,6 +22,8 @@ const RETRY_STATUS := [408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 52
 
 ## Delay before the first retry; doubles on each attempt.
 var retry_base_delay := 2.0
+## Where to keep the last request that the server refused; empty keeps none.
+var diagnostics_path := ""
 var _http: HttpStream
 var _cancelled := false
 
@@ -78,7 +80,7 @@ func chat(profile: Dictionary, system: String, messages: Array, tools: Array) ->
 func _attempt(profile: Dictionary, system: String, messages: Array, tools: Array) -> Dictionary:
 	var result := {
 		"ok": false, "error": "", "error_kind": "", "status": 0, "started": false, "retry_after": 0.0,
-		"message": {}, "finish_reason": "", "usage": {}, "incomplete": false,
+		"message": {}, "finish_reason": "", "usage": {}, "incomplete": false, "details_file": "",
 	}
 	var provider := create_provider(profile)
 	var textual_tools: bool = profile.get("tool_mode", "native") == "text" and not tools.is_empty()
@@ -142,6 +144,7 @@ func _attempt(profile: Dictionary, system: String, messages: Array, tools: Array
 		if http.error_kind == "http":
 			result.error = "HTTP %d: %s" % [http.status, Provider.describe_error(http.body)]
 			result.retry_after = float(str(http.headers.get("retry-after", "0")))
+			result.details_file = _save_diagnostics(profile, request, http)
 		return result
 	if streaming:
 		consume.call(framing.flush())
@@ -186,6 +189,27 @@ func _attempt(profile: Dictionary, system: String, messages: Array, tools: Array
 	result.incomplete = streaming and result.started and not ended[0] and provider.finish_reason == ""
 	result.ok = true
 	return result
+
+
+## Writes down a refused request exactly as it was sent, without headers and API key.
+func _save_diagnostics(profile: Dictionary, request: Dictionary, http: Dictionary) -> String:
+	# These are about the account, not about the request.
+	if diagnostics_path == "" or http.status in [401, 402, 403, 429]:
+		return ""
+	DirAccess.make_dir_recursive_absolute(diagnostics_path.get_base_dir())
+	var file := FileAccess.open(diagnostics_path, FileAccess.WRITE)
+	if file == null:
+		return ""
+	var version := Engine.get_version_info()
+	var text := "Time: %s\nGodot: %s, %s\nAPI type: %s\nURL: %s\nStatus: %d\n\n--- Response ---\n%s\n\n--- Request ---\n%s\n" % [
+		Time.get_datetime_string_from_system(true), version.string, OS.get_name(), profile.get("api", ""),
+		str(request.url).get_slice("?", 0), http.status, http.body, JsonUtil.stringify(request.body)]
+	var key: String = create_provider(profile).api_key()
+	if key != "":
+		text = text.replace(key, "(API key)")
+	file.store_string(text)
+	file.close()
+	return diagnostics_path
 
 
 ## Interprets inline `<tool_call>` text. Unknown names are put back as plain text so an

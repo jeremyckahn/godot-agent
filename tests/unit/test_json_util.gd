@@ -11,6 +11,18 @@ func test_preserves_key_order_and_rejects_nan() -> void:
 	eq(JsonUtil.stringify({"z": 1, "a": NAN, "m": INF}), '{"z":1,"a":null,"m":null}')
 
 
+func test_control_characters_are_escaped() -> void:
+	# A terminal color in a tool result made servers answer "invalid JSON request body".
+	eq(JsonUtil.stringify({"a": char(27) + "[90mx"}), '{"a":"\\u001b[90mx"}')
+	for code in range(1, 32):
+		var text := JsonUtil.stringify({"k" + char(code): "x" + char(code) + "\\v"})
+		for i in text.length():
+			ok(text.unicode_at(i) >= 32, "character %d is written raw" % code)
+		lacks(text.replace("\\\\", ""), "\\v")
+		if code != 11:
+			eq(JSON.parse_string(text), {"k" + char(code): "x" + char(code) + "\\v"})
+
+
 func test_strict_parse_reports_errors() -> void:
 	ok(JsonUtil.parse('{"a": [1, true, null]}').ok)
 	var bad := JsonUtil.parse('{"a": }')

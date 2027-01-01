@@ -242,7 +242,8 @@ func _run() -> String:
 				notice.emit("The conversation exceeded the model's context window; compacting it.", false)
 				_append_summary(_mechanical_summary())
 				continue
-			notice.emit(response.error, true)
+			var details: String = response.get("details_file", "")
+			notice.emit(response.error + ("\nThe refused request was saved to %s. It contains this chat, but no API key." % details if details != "" else ""), true)
 			return "error"
 		var message: Dictionary = response.message
 		for key in response.usage:

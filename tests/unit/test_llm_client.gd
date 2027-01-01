@@ -40,6 +40,24 @@ func test_streaming_text_and_tools() -> void:
 	eq(result.usage.input, 100)
 
 
+func test_refused_request_is_saved_without_key() -> void:
+	client.diagnostics_path = OS.get_temp_dir().path_join("godot_agent_test_%d/refused.txt" % Time.get_ticks_usec())
+	profile.api_key = "secret-key-123"
+	profile.extra_body = {"note": "secret-key-123"}
+	server.json({"error": {"message": "invalid JSON request body"}}, 400)
+	var result := await _chat()
+	eq(result.details_file, client.diagnostics_path)
+	var saved := FileAccess.get_file_as_string(client.diagnostics_path)
+	for part in ["Status: 400", "invalid JSON request body", "\"content\":\"hi\""]:
+		contains(saved, part)
+	lacks(saved, "secret-key-123")
+	DirAccess.remove_absolute(client.diagnostics_path)
+	server.json({"error": {"message": "bad key"}}, 401)
+	eq((await _chat()).details_file, "")
+	ok(not FileAccess.file_exists(client.diagnostics_path))
+	DirAccess.remove_absolute(client.diagnostics_path.get_base_dir())
+
+
 func test_server_that_ignores_stream() -> void:
 	server.json({"choices": [{"message": {"content": "plain"}, "finish_reason": "stop"}]})
 	var result := await _chat()

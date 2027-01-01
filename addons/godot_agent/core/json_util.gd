@@ -5,9 +5,23 @@ extends RefCounted
 ## echoed back as `1.0`), and local models often emit slightly invalid JSON.
 
 
+static var _control_characters := RegEx.create_from_string("[\\x01-\\x08\\x0b\\x0c\\x0e-\\x1f]")
+
+
 ## Serializes [param value], writing integral floats as integers and keeping key order.
 static func stringify(value: Variant, indent := "") -> String:
-	return JSON.stringify(normalize(value), indent, false, true)
+	var out := JSON.stringify(normalize(value), indent, false, true)
+	# Godot leaves most control characters as they are, which is not valid JSON. Terminal
+	# colors in the output of a program are enough to make a server reject the request.
+	var found := _control_characters.search(out)
+	while found:
+		out = out.replace(found.get_string(), "\\u%04x" % found.get_string().unicode_at(0))
+		found = _control_characters.search(out, found.get_start())
+	return out
+
+
+static func has_control_characters(text: String) -> bool:
+	return _control_characters.search(text) != null
 
 
 static func normalize(value: Variant) -> Variant:
@@ -21,7 +35,7 @@ static func normalize(value: Variant) -> Variant:
 		TYPE_DICTIONARY:
 			var out := {}
 			for key in value:
-				out[str(key)] = normalize(value[key])
+				out[normalize(str(key))] = normalize(value[key])
 			return out
 		TYPE_ARRAY, TYPE_PACKED_STRING_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, \
 		TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY:
@@ -29,8 +43,9 @@ static func normalize(value: Variant) -> Variant:
 			for item in value:
 				arr.append(normalize(item))
 			return arr
-		TYPE_STRING_NAME, TYPE_NODE_PATH:
-			return str(value)
+		TYPE_STRING, TYPE_STRING_NAME, TYPE_NODE_PATH:
+			# Godot writes a vertical tab as \v, an escape that JSON does not have.
+			return str(value).replace("\u000b", "\n")
 	return value
 
 

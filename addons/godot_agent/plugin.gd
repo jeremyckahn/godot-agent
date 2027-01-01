@@ -68,6 +68,7 @@ func _enter_tree() -> void:
 		_toolsets.append(toolset) # Callables do not keep their object alive.
 
 	agent = Agent.new(config, registry, store, checkpoints)
+	agent.client.diagnostics_path = data_dir.path_join("last_refused_request.txt")
 	context.set_plan = agent.set_plan
 	context.is_cancelled = func(): return agent.cancelled
 	agent.system_prompt_provider = func():
