@@ -2,6 +2,10 @@
 
 A chat panel for the Godot editor with an AI agent that can build a game: it writes scripts, builds scenes, makes placeholder art and sound, changes project settings, runs the game, plays it, reads the errors and fixes them. It works with the language model of your choice, including models that run on your own computer.
 
+![The Godot editor with a small platformer. In the Agent dock, the user asks for a coin counter; the agent edits the scripts, adds the label, plays the game and shows a screenshot with three coins collected.](docs/screenshot.png)
+
+<sub>Ask for a change, and the agent makes it, plays the game and shows you the result. For this picture the model's replies were scripted; the edits, the running game and its screenshot are real.</sub>
+
 Everything else in the editor keeps working as usual. The agent's scene edits go through the editor's own undo history, and every message has a button that reverts the files changed since.
 
 **Requires Godot 4.5 or later** (tested with 4.5.1 and 4.8, on Linux). The addon is plain GDScript without dependencies.
