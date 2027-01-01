@@ -78,7 +78,7 @@ func chat(profile: Dictionary, system: String, messages: Array, tools: Array) ->
 func _attempt(profile: Dictionary, system: String, messages: Array, tools: Array) -> Dictionary:
 	var result := {
 		"ok": false, "error": "", "error_kind": "", "status": 0, "started": false, "retry_after": 0.0,
-		"message": {}, "finish_reason": "", "usage": {},
+		"message": {}, "finish_reason": "", "usage": {}, "incomplete": false,
 	}
 	var provider := create_provider(profile)
 	var textual_tools: bool = profile.get("tool_mode", "native") == "text" and not tools.is_empty()
@@ -92,9 +92,13 @@ func _attempt(profile: Dictionary, system: String, messages: Array, tools: Array
 	var raw_body := PackedByteArray()
 	var framing: RefCounted = LineBuffer.new() if provider.uses_ndjson() else SseParser.new()
 	var streaming: bool = request.body.get("stream", false)
+	var ended := [false]
 	var consume := func(payloads: PackedStringArray) -> void:
 		for payload in payloads:
-			if payload.strip_edges().is_empty() or payload == "[DONE]":
+			if payload.strip_edges() == "[DONE]":
+				ended[0] = true
+				continue
+			if payload.strip_edges().is_empty():
 				continue
 			var parsed := JsonUtil.parse(payload)
 			if not parsed.ok or not parsed.value is Dictionary:
@@ -113,12 +117,16 @@ func _attempt(profile: Dictionary, system: String, messages: Array, tools: Array
 			if delta.has("tool"):
 				result.started = true
 				tool_delta.emit(delta.tool.name, delta.tool.raw.length())
-	var on_chunk := func(chunk: PackedByteArray) -> void:
+	var on_chunk := func(chunk: PackedByteArray) -> int:
 		# Kept only until the format is known, for servers that ignore `stream`.
 		if not streaming or not result.started:
 			raw_body.append_array(chunk)
 		if streaming:
 			consume.call(framing.feed(chunk))
+		if ended[0]:
+			return HttpStream.Body.DONE
+		# Usage numbers may still follow the finish reason.
+		return HttpStream.Body.ENDING if streaming and provider.finish_reason != "" else HttpStream.Body.MORE
 
 	_http = HttpStream.new()
 	var http := await _http.request(HTTPClient.METHOD_POST, request.url, request.headers,
@@ -175,6 +183,7 @@ func _attempt(profile: Dictionary, system: String, messages: Array, tools: Array
 	result.message = message
 	result.finish_reason = "length" if provider.finish_reason in ["length", "max_tokens", "model_context_window_exceeded"] else provider.finish_reason
 	result.usage = provider.usage
+	result.incomplete = streaming and result.started and not ended[0] and provider.finish_reason == ""
 	result.ok = true
 	return result
 

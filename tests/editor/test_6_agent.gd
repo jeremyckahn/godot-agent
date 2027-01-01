@@ -119,6 +119,15 @@ func test_history_and_transcript() -> void:
 	eq(plugin.dock.transcript.get_child_count(), count, "a reopened chat looks the same")
 
 
+func test_long_waits_are_visible() -> void:
+	plugin.dock._set_status("Thinking…")
+	eq(plugin.dock._status_text(), "Thinking…")
+	plugin.dock._progress_at -= 42000
+	contains(plugin.dock._status_text(), "Waiting for the model… 42 s")
+	plugin.dock._note_progress()
+	eq(plugin.dock._status_text(), "Thinking…")
+
+
 func test_settings_dialog() -> void:
 	var dialog = plugin.dock.settings
 	dialog.open()

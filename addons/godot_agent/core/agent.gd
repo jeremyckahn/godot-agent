@@ -268,7 +268,9 @@ func _run() -> String:
 				continue
 			if not had_queue:
 				if str(message.get("content", "")).strip_edges() == "":
-					notice.emit("The model finished without writing a reply.", false)
+					notice.emit("The model finished without writing a reply. Send \"continue\" to let it go on.", false)
+				elif response.get("incomplete", false):
+					notice.emit("The connection ended without an end marker, so this reply may be cut off. Send \"continue\" to let the model go on.", false)
 				return "done"
 	notice.emit("Stopped after %d steps. Send \"continue\" to keep going, or raise the limit in the settings." % step, false)
 	return "limit"

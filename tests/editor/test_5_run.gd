@@ -94,6 +94,9 @@ func test_editor_script() -> void:
 	await fails("run_editor_script", {"code": "var x = "}, "does not compile")
 	await fails("run_editor_script", {"code": "var n: Node = null\nn.free()\n"}, "n.free()")
 	await run("run_editor_script", {"code": "func run():\n\tawait Engine.get_main_loop().process_frame\n\treturn EditorInterface.get_editor_scale()\n"})
+	await fails("run_editor_script", {"code": "func(x): print(x)"}, "Standalone lambdas")
+	await fails("run_editor_script", {"code": "print(\"hey\")\nawait Node.new().tree_entered", "timeout_seconds": 1}, "still waiting after 1 seconds")
+	await fails("run_editor_script", {"code": "await Engine.get_main_loop().process_frame\nvar n = null\nn.foo()"}, "n.foo()")
 	await run("create_scene", {"path": "res://g/es.tscn", "root_type": "Node2D"})
 	contains((await run("run_editor_script", {"code": "return root.name"})).content, "Es")
 

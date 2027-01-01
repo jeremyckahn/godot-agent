@@ -40,6 +40,7 @@ var _tools := {}
 var _attachments: Array[Dictionary] = []
 var _follow := true
 var _status := ""
+var _progress_at := 0  # when something last arrived or changed
 var _revert_dialog := ConfirmationDialog.new()
 var _revert_turn := ""
 
@@ -65,6 +66,8 @@ func _init(p_agent: Agent) -> void:
 	agent.approval_requested.connect(_on_approval_requested)
 	agent.plan_changed.connect(_show_plan)
 	agent.status_changed.connect(_set_status)
+	agent.text_delta.connect(func(_t): _note_progress())
+	agent.reasoning_delta.connect(func(_t): _note_progress())
 	agent.notice.connect(func(text, is_error): _add(Views.NoticeView.new(text, is_error)))
 	agent.usage_changed.connect(_show_usage)
 	config.changed.connect(refresh_config)
@@ -171,7 +174,7 @@ func _build() -> void:
 
 func _process(_delta: float) -> void:
 	if agent.running and is_visible_in_tree():
-		status_label.text = "%s %s" % [SPINNER[Time.get_ticks_msec() / 200 % SPINNER.size()], _status]
+		status_label.text = "%s %s" % [SPINNER[Time.get_ticks_msec() / 200 % SPINNER.size()], _status_text()]
 
 
 # --- Actions ---
@@ -407,6 +410,22 @@ func _on_running_changed(running: bool) -> void:
 
 func _set_status(text: String) -> void:
 	_status = text
+	_note_progress()
+
+
+func _note_progress() -> void:
+	_progress_at = Time.get_ticks_msec()
+
+
+## Shows how long nothing has happened, so that a stalled server does not look like a
+## broken agent.
+func _status_text() -> String:
+	var seconds := (Time.get_ticks_msec() - _progress_at) / 1000
+	if seconds < 5 or agent.pending_approval:
+		return _status
+	if _status == "Thinking…":
+		return "Waiting for the model… %d s" % seconds
+	return "%s %d s" % [_status, seconds]
 
 
 func _show_usage(usage: Dictionary, context: int) -> void:

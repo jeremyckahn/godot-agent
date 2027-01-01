@@ -4,6 +4,11 @@ extends RefCounted
 ## because it only delivers the body once it is complete.
 
 const FRAME_BUDGET_MSEC := 10
+## How long to wait for the connection to close once the reply is complete.
+const CLOSING_SECONDS := 3.0
+
+## What a chunk callback may return to say that the body is ending.
+enum Body { MORE, ENDING, DONE }
 
 ## Optional proxy for non-local hosts, taken from the editor settings.
 static var proxy_host := ""
@@ -16,7 +21,8 @@ func cancel() -> void:
 	_cancelled = true
 
 
-## Performs the request. [param on_chunk] receives each PackedByteArray of a 2xx body.
+## Performs the request. [param on_chunk] receives each PackedByteArray of a 2xx body. It may
+## return a Body value: some servers keep the connection open after a complete reply.
 ## Returns {ok, status, headers, body, error, error_kind} where error_kind is one of
 ## "", "cancelled", "url", "connect", "timeout", "dropped", "http". The body is only
 ## collected for non-2xx responses or when no callback is given.
@@ -84,6 +90,7 @@ func request(method: int, url: String, headers: PackedStringArray, body: String,
 	var collected := PackedByteArray()
 	var expected := client.get_response_body_length()
 	var received := 0
+	var state := Body.MORE
 	deadline = _deadline(idle)
 	while client.get_status() == HTTPClient.STATUS_BODY:
 		var frame_end := Time.get_ticks_msec() + FRAME_BUDGET_MSEC
@@ -97,13 +104,21 @@ func request(method: int, url: String, headers: PackedStringArray, body: String,
 			received += chunk.size()
 			deadline = _deadline(idle)
 			if success and on_chunk.is_valid():
-				on_chunk.call(chunk)
+				var answer: Variant = on_chunk.call(chunk)
+				if answer is int:
+					state = answer
+				if state == Body.ENDING:
+					deadline = _deadline(minf(idle, CLOSING_SECONDS))
 			else:
 				collected.append_array(chunk)
-			if _cancelled:
+			if _cancelled or state == Body.DONE:
 				break
 		if _cancelled:
 			return _abort(client, result)
+		if state == Body.DONE or state == Body.ENDING and Time.get_ticks_msec() > deadline:
+			client.close()
+			result.ok = true
+			return result
 		if Time.get_ticks_msec() > deadline:
 			client.close()
 			return _fail(result, "timeout", "%s stopped sending data for %d seconds." % [where, idle])

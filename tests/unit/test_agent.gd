@@ -137,6 +137,30 @@ func test_cancel_while_waiting_for_approval() -> void:
 	eq(agent.session.messages[-1].content, "fine")
 
 
+## Some servers never close the connection after a reply.
+func test_connection_left_open_after_reply() -> void:
+	var text := "data: {\"choices\":[{\"delta\":{\"content\":\"abc\"}%s}]}\n\n"
+	var notices := []
+	agent.notice.connect(func(t, _e): notices.append(t))
+	for body: String in [text % "" + "data: [DONE]\n\n", text % ",\"finish_reason\":\"stop\""]:
+		server.responses.append({"chunks": [body], "hang": true})
+		var start := Time.get_ticks_msec()
+		await agent.send("x")
+		ok(Time.get_ticks_msec() - start < 10000)
+		eq(agent.session.messages[-1].content, "abc")
+	eq(notices, [])
+
+
+func test_reply_without_end_marker_is_pointed_out() -> void:
+	var notices := []
+	agent.notice.connect(func(t, _e): notices.append(t))
+	server.responses.append({"chunks": ["data: {\"choices\":[{\"delta\":{\"content\":\"abc\"}}]}\n\n"]})
+	await agent.send("x")
+	eq(agent.session.messages[-1].content, "abc")
+	eq(notices.size(), 1)
+	contains(notices[0], "may be cut off")
+
+
 func test_cancel_while_streaming() -> void:
 	server.responses.append({"chunks": ["data: {\"choices\":[{\"delta\":{\"content\":\"abc\"}}]}\n\n"], "hang": true})
 	agent.text_delta.connect(func(_t): agent.cancel())

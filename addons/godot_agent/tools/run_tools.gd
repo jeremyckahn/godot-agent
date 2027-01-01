@@ -33,7 +33,7 @@ func register(r: Registry) -> void:
 	}, modify_game)
 	r.add("get_editor_log", "read", "Recent errors and warnings of the editor itself, such as import and plugin problems.", {}, get_editor_log)
 	r.add("run_editor_script", "execute", "Run GDScript inside the editor for tasks without a dedicated tool. Write the body of a function; `await` is allowed. Use print() or return a value for results. EditorInterface and `root` (the open scene's root) are available.", {
-		"code*": S,
+		"code*": S, "timeout_seconds": num_arg("For code that awaits; default 60, at most 600"),
 	}, run_editor_script, {"core": true, "preview": func(a): return {"title": "GDScript in the editor", "code": a.code}})
 	r.add("run_command", "execute", "Run a program in the project folder, e.g. git. No shell is involved: pass arguments separately.", {
 		"program*": S, "arguments": list_arg("Arguments"), "timeout_seconds": num_arg("Default 60, at most 600"),
@@ -275,7 +275,14 @@ func run_editor_script(args: Dictionary) -> Dictionary:
 		return fail("The script must extend RefCounted or EditorScript, not Node.")
 	if "root" in instance:
 		instance.root = EditorInterface.get_edited_scene_root()
-	var value: Variant = await instance.run()
+	# A script may wait for a signal that never comes.
+	var state := {"done": false, "value": null}
+	(func():
+		state.value = await instance.run()
+		state.done = true).call()
+	var timeout := clampf(args.get("timeout_seconds", 60.0), 1.0, 600.0)
+	await _wait(timeout, func(): return state.done)
+	var value: Variant = state.value
 	var output := _entries_text(mark, source)
 	var failed := ctx.log.since(mark).any(func(e): return e.level == "error" and (e.stack != "" or e.file.begins_with("gdscript://")))
 	var scene := EditorInterface.get_edited_scene_root()
@@ -288,6 +295,8 @@ func run_editor_script(args: Dictionary) -> Dictionary:
 		text += ("\n" if text != "" else "") + "Returned: " + pretty(Codec.to_json(value))
 	if text == "":
 		text = "Done; no output."
+	if not state.done:
+		return fail("%s\nThe script was still waiting after %d seconds, so it was given up. Something it awaits never happened." % [output, timeout])
 	return fail(text) if failed else ok(text)
 
 
