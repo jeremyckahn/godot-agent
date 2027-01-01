@@ -1,38 +1,70 @@
 name: Release
 
+# Publishes the version in plugin.cfg. Start it with the "Run workflow" button, which
+# also creates the tag, or by pushing a tag such as v0.0.1.
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
 permissions:
   contents: read
 
+concurrency: release
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version
+        id: version
+        run: |
+          version=$(sed -n 's/^version="\(.*\)"$/\1/p' addons/godot_agent/plugin.cfg)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::plugin.cfg has no version like 1.2.3, but '$version'."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::The tag is $GITHUB_REF_NAME, but plugin.cfg says $version."
+              exit 1
+            fi
+          elif [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run this workflow from the main branch."
+            exit 1
+          else
+            existing=$(git ls-remote --tags origin "refs/tags/v$version")
+            if [ -n "$existing" ]; then
+              echo "::error::The tag v$version already exists. Raise the version in plugin.cfg first."
+              exit 1
+            fi
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: check
     uses: ./.github/workflows/tests.yml
 
   release:
-    needs: test
+    needs: [check, test]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.check.outputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check that the tag matches plugin.cfg
-        run: |
-          version=$(sed -n 's/^version="\(.*\)"$/\1/p' addons/godot_agent/plugin.cfg)
-          if [ "$TAG" != "v$version" ]; then
-            echo "::error::The tag is $TAG, but plugin.cfg says $version."
-            exit 1
-          fi
       # Only the addon: a README or LICENSE at the top level could overwrite the user's own.
       - name: Build the zip
         run: git archive --format=zip -o "godot-agent-$TAG.zip" HEAD addons
+      # Creates the tag on the tested commit, unless it was pushed.
       - name: Create the release
         run: |
-          gh release create "$TAG" "godot-agent-$TAG.zip" --verify-tag --title "Godot Agent $TAG" --generate-notes \
+          gh release create "$TAG" "godot-agent-$TAG.zip" --target "$GITHUB_SHA" --title "Godot Agent $TAG" --generate-notes \
             --notes "Requires Godot 4.5 or later. Extract \`godot-agent-$TAG.zip\` into your project's folder and enable **Godot Agent** in *Project > Project Settings > Plugins*."
