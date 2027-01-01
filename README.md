@@ -104,7 +104,7 @@ The editor tests create throwaway projects, use every tool the way a model would
 
 To add a tool, register it in one of the toolsets with `r.add(name, category, description, parameters, handler)`. Parameters ending in `*` are required. The category decides which permission mode allows it.
 
-To publish a version, set it in `addons/godot_agent/plugin.cfg`, merge that, and push a matching tag such as `v0.0.1`. The release workflow runs the tests, builds the zip and creates the GitHub release. Then upload the same zip to the Godot Asset Store; the text for the listing is in [docs/asset-store.md](docs/asset-store.md).
+To publish a version, set it in `addons/godot_agent/plugin.cfg`, merge that, and click **Run workflow** on the [Release workflow](https://github.com/jeremyckahn/godot-agent/actions/workflows/release.yml). It runs the tests, then creates the tag and the GitHub release with the zip. Pushing a matching tag such as `v0.0.1` does the same. Then upload the same zip to the Godot Asset Store; the text for the listing is in [docs/asset-store.md](docs/asset-store.md).
 
 ## License
 
