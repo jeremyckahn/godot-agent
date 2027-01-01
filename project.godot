@@ -1,0 +1,11 @@
+; Development project for the Godot Agent addon. Users only need addons/godot_agent.
+config_version=5
+
+[application]
+
+config/name="Godot Agent Development"
+config/features=PackedStringArray("4.5")
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_agent/plugin.cfg")
