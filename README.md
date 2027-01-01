@@ -12,7 +12,7 @@ Everything else in the editor keeps working as usual. The agent's scene edits go
 
 ## Install
 
-1. Copy `addons/godot_agent` into your project's `addons` folder.
+1. Download `godot-agent-v….zip` from the [latest release](https://github.com/jeremyckahn/godot-agent/releases/latest) and extract it into your project's folder. The addon ends up in `addons/godot_agent`.
 2. Enable **Godot Agent** in *Project > Project Settings > Plugins*.
 3. In the **Agent** dock, click **Set Up a Model**.
 
@@ -104,6 +104,8 @@ The editor tests create throwaway projects, use every tool the way a model would
 
 To add a tool, register it in one of the toolsets with `r.add(name, category, description, parameters, handler)`. Parameters ending in `*` are required. The category decides which permission mode allows it.
 
+To publish a version, set it in `addons/godot_agent/plugin.cfg`, merge that, and push a matching tag such as `v0.0.1`. The release workflow runs the tests, builds the zip and creates the GitHub release. Then upload the same zip to the Godot Asset Store; the text for the listing is in [docs/asset-store.md](docs/asset-store.md).
+
 ## License
 
-GPL-2.0; see [LICENSE](LICENSE).
+Copyright (C) 2026 Jeremy Kahn. GPL-2.0; see [LICENSE](LICENSE).
